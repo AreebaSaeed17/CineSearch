@@ -26,6 +26,7 @@ struct DocInfo {
     int postType = 1;    // 1 = question, 2 = answer
     int score = 0;       // upvotes
     int views = 0;
+    int parentId = 0;
     string date;
     string tags;
     string title;
@@ -125,7 +126,10 @@ private:
             getline(lineStream, doc.date, '\t');
             getline(lineStream, doc.tags, '\t');
             getline(lineStream, doc.title, '\t');
-            getline(lineStream, doc.snippet);
+            getline(lineStream, doc.snippet, '\t');
+            string parentIdText;
+            getline(lineStream, parentIdText);
+            doc.parentId = atoi(parentIdText.c_str());
 
             // atoi = convert strings into integers
             doc.postType = atoi(postType.c_str());
