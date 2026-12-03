@@ -1,0 +1,29 @@
+[
+  {
+    "Id": 900001,
+    "PostTypeId": 1,
+    "CreationDate": "2026-12-01T09:30:00.000",
+    "Score": 12,
+    "ViewCount": "340",
+    "Title": "What is the quokkazilla scene in the new Zorbland film?",
+    "Body": "<p>I watched <b>Zorbland</b> yesterday &amp; the quokkazilla scene confused me.</p><p>Why does the vehicle explode?</p>",
+    "Tags": "<zorbland><plot-explanation>"
+  },
+  {
+    "Id": 900002,
+    "PostTypeId": 2,
+    "ParentId": 900001,
+    "Score": 5,
+    "Body": "<p>The quokkazilla is a metaphor for the director's childhood. Cafe scene included.</p>"
+  },
+  {
+    "title": "Lowercase field names work too",
+    "body": "A plain body with a bigfoot mention.",
+    "tags": ["bigfoot", "monster"],
+    "score": "not-a-number"
+  },
+  {
+    "Title": "",
+    "Body": ""
+  }
+]
