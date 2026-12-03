@@ -88,6 +88,24 @@ STEP 7 - THINGS TO TRY (expected on the 20,000-line sample)
   The first query after starting can be slower (disk not cached yet).
   Later queries should take a few milliseconds.
 
+STEP 8 - ADD NEW DOCUMENTS (dynamic content)
+  Inside ./search_demo:
+    :addjson sample_new_docs.json   adds documents from a JSON file (dataset field names)
+    :addtext sample_new_doc.txt     adds a plain text file as ONE document
+                                    (line 1 = title, optional "Tags: a, b" line, rest = body)
+    :add                            asks for title, tags and text, then adds it
+
+  With the 20,000-line sample you should see:
+    :addjson sample_new_docs.json  ->  added 3, skipped 1 ... (docIds 18009 to 18011)
+                                       problem: item 4: the document has no searchable words
+    :addtext sample_new_doc.txt    ->  added docId 18012 (1 new words)
+    quokkazilla      ->  2 results (the new question and its answer)
+    flumbleswitch    ->  1 result
+  New documents show up in searches immediately, and are still there after
+  restarting the demo.
+
+  To undo the test documents: delete all generated files (see PROBLEMS) and
+  repeat step 3. Do not commit the generated files.
 
 PROBLEMS
 - "lexicon.txt not found" or "Barrels not found": step 3 was not done, or you
