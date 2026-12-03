@@ -5,3 +5,6 @@ docs.txt
 Posts.xml
 build_forward
 build_inverted
+
+similar_words.txt
+glove*.txt
