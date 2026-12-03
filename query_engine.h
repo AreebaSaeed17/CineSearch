@@ -74,7 +74,23 @@ public:
         if ((size_t)id >= wordOfId.size()) wordOfId.resize(id + 1);
         wordOfId[id] = word;
     }
-
+        // dynamic content: id of a word, creating a NEW id if the dataset has never seen the word.
+    // isNew tells the caller which of the two happened (new words must also be written to lexicon.txt)
+    int getOrCreateWordId(const string& word, bool& isNew) {
+        {
+            shared_lock<shared_mutex> lock(lexMutex);
+            auto it = lexicon.find(word);
+            if (it != lexicon.end()) { isNew = false; return it->second; }
+        }
+        unique_lock<shared_mutex> lock(lexMutex);
+        auto it = lexicon.find(word);                      // someone may have added it in the meantime
+        if (it != lexicon.end()) { isNew = false; return it->second; }
+        int id = (int)wordOfId.size();                     // ids are 0..N-1 without gaps, so next id = N
+        lexicon[word] = id;
+        wordOfId.push_back(word);
+        isNew = true;
+        return id;
+    }
     // offset/limit = pagination (offset 0, limit 10 = first page of 10)
     SearchOutput search(const string& query, bool useSemantic = true, size_t offset = 0, size_t limit = 10) {
         SearchOutput out;
