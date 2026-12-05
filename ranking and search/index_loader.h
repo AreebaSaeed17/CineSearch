@@ -4,6 +4,7 @@ We only remember where each word's line starts in the file and read that single 
 */
 #pragma once
 #include <iostream>
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <cstdio>
@@ -40,8 +41,9 @@ public:
     unordered_map<string, int> lexicon;  
     // list of docs
         // each entry in the list is info of one document
-    vector<DocInfo> docs;        
-
+    vector<DocInfo> docs;       
+    unordered_map<int, int> postIdToDocId;   // Stack Exchange post id -> docId 
+    unordered_map<int, vector<int>> answersOf;   // question docId -> its answer docIds
     // Loads everything from the given folder
     // Returns false if any of the 3 fetched files are missing
     bool loadAll(const string& dataFolder) {
@@ -59,6 +61,12 @@ public:
     }
 
     int totalDocs() const { return (int)docs.size(); }
+    
+    const vector<int>& getAnswers(int questionDocId) const {
+    static const vector<int> none;
+    auto it = answersOf.find(questionDocId);
+    return it == answersOf.end() ? none : it->second;
+}
 
     // Reads the list of documents for one word from the inverted index file
     // uses the directory made by loadInvertedIndexPositions() to jump straight to the line containing that word.
@@ -105,6 +113,17 @@ private:
         return true;
     }
 
+    void buildAnswerLinks() {
+    for (int i = 0; i < (int)docs.size(); i++) {
+        if (docs[i].postType != 2) continue;
+        auto it = postIdToDocId.find(docs[i].parentId);
+        if (it != postIdToDocId.end()) answersOf[it->second].push_back(i);
+    }
+    // best-voted answer first
+    for (auto& entry : answersOf)
+        sort(entry.second.begin(), entry.second.end(),
+             [&](int a, int b) { return docs[a].score > docs[b].score; });
+}
     bool loadDocs(const string& path) {
         ifstream file(path);
         if (!file.is_open()) { cout << "Cannot open " << path << endl; return false; }
@@ -135,9 +154,13 @@ private:
             doc.postType = atoi(postType.c_str());
             doc.score = atoi(score.c_str());
             doc.views = atoi(views.c_str());
+            postIdToDocId[atoi(doc.postId.c_str())] = (int)docs.size();
             docs.push_back(doc);   // line number = docId
+            
         }
+        buildAnswerLinks();
         return true;
+
     }
 
     // Goes through the inverted index file once and remembers where each line starts.
