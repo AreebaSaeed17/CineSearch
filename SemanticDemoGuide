@@ -1,68 +1,89 @@
-HOW TO RUN THE SEMANTIC SEARCH DEMO  (CineSearch, branch Barrels-Semantic)
-============================================================================
+HOW TO RUN THE CINESEARCH SEARCH DEMO
+=====================================
 
-Everything below is typed in Git Bash, inside the repo folder, because the
-programs read and write their files in the folder they are started from.
+This guide builds the search indexes from the dataset and then lets you search,
+with semantic search (similar words) and adding new documents.
+
+All commands are typed in Git Bash, inside the repo folder, because the programs
+read and write their files in the folder they are started from.
+(If you paste a command and see strange characters like ^[[200~, type it by hand.)
+
 
 WHAT YOU NEED
-- g++ version 7 or newer (the code uses C++17). Check with:  g++ --version
-  Too old? Install a newer one, e.g. MSYS2 or WinLibs.
-- The dataset file Posts.xml (or a sample of it, see step 1)
-- GloVe word vectors, about 800 MB, downloaded once (step 4)
+- g++ version 7 or newer. Check with:  g++ --version
+  On Windows use a g++ that has POSIX threads, e.g. MSYS2 or WinLibs. An old
+  MinGW g++ cannot compile this code (std::mutex / std::shared_mutex).
+- Posts.xml from the Movies & TV Stack Exchange dump (or ask a teammate for the
+  sample file, see step 1)
+- GloVe word vectors (about 800 MB, downloaded once, see step 4)
+
+TIP: keep the big files (Posts.xml, the sample, GloVe) in the folder ABOVE the
+repo folder. Then git never sees them. In the commands below they are written
+as ../sample_Posts.xml and ../glove.6B.100d.txt
 
 
-STEP 0 - GET THE CODE
+STEP 1 - GET THE CODE
   git clone <repo url>
   cd CineSearch
-  git checkout Barrels-Semantic
-
-  (already cloned? run:  git pull   then   git checkout Barrels-Semantic)
+  (the code is on the main branch)
 
 
-STEP 1 - MAKE A SMALL TEST FILE
-  Run this where Posts.xml is (or ask a teammate for sample_Posts.xml):
+STEP 2 - MAKE A SMALL TEST FILE
+  Open Git Bash in the folder where Posts.xml is and run:
     head -n 20000 Posts.xml > sample_Posts.xml
-  A sample keeps every step fast. Use the full Posts.xml only for final timings.
+  Move sample_Posts.xml to the folder above the repo folder.
+  A small file keeps every step fast. Use the full Posts.xml only for the final
+  timings.
 
 
-STEP 2 - COMPILE THE INDEX PROGRAMS (in the repo folder)
+STEP 3 - COMPILE THE INDEX PROGRAMS (in the repo folder)
   g++ -O2 -std=c++17 build_forward_index.cpp -o build_forward
   g++ -O2 -std=c++17 build_inverted_index.cpp -o build_inverted
   g++ -O2 -std=c++17 build_barrels.cpp -o build_barrels
 
+  No output means it worked.
 
-STEP 3 - BUILD THE INDEXES (run in this order)
-  ./build_forward <path to>/sample_Posts.xml
+
+STEP 4 - BUILD THE INDEXES (run in this order)
+  ./build_forward ../sample_Posts.xml
   ./build_inverted
   ./build_barrels
 
-  With the first 20,000 lines of our Posts.xml you should see about:
+  With the first 20,000 lines of Posts.xml you should see:
     Done. Documents: 18009, unique words: 57977
     Done. Words in inverted index: 57977
     Done. Barrels: 2, documents: 18009
 
+  (With the 2000-line sample used in the assignment documents you see
+   Documents: 1305, unique words: 14868 and Barrels: 1. Search counts below
+   will then be smaller.)
+
   Files created: lexicon.txt, forward_index.txt, docs.txt, inverted_index.txt,
   barrels_meta.txt, barrel_0.txt, barrel_0.idx, ...
-  These are generated, so they are NOT in git (.gitignore). Do not commit them.
+  They are generated, so they are NOT in git (.gitignore). Do not commit them.
 
 
-STEP 4 - DOWNLOAD GLOVE (once)
+STEP 5 - DOWNLOAD GLOVE (once)
   Go to https://nlp.stanford.edu/projects/glove/ and download glove.6B.zip
   Extract it with File Explorer (right-click, Extract All).
-  Copy glove.6B.100d.txt into the repo folder. Do NOT commit it.
+  Copy glove.6B.100d.txt to the folder above the repo folder.
 
 
-STEP 5 - BUILD THE SYNONYM FILE (once)
+STEP 6 - BUILD THE SYNONYM FILE (once)
   g++ -O3 -march=native -fopenmp -std=c++17 build_semantic.cpp -o build_semantic
-  ./build_semantic glove.6B.100d.txt
+  ./build_semantic ../glove.6B.100d.txt
 
   If the compiler complains about -fopenmp or -march=native, remove that flag.
   It only makes this step slower.
-  Takes about 20-30 seconds on the sample (minutes on the full dataset).
+
+  Takes about 30 seconds on the sample (a few minutes on the full dataset).
+  You should see something like:
+    Words with vectors: 31146 (dimension 100), usable as synonyms: 17503
+    Done. Wrote similar_words.txt with 14380 words ...
   Creates similar_words.txt (also not committed).
 
 
-STEP 6 - RUN THE DEMO
+STEP 7 - RUN THE SEARCH DEMO
   g++ -O2 -std=c++17 search_demo.cpp -o search_demo
   ./search_demo
 
@@ -70,51 +91,68 @@ STEP 6 - RUN THE DEMO
     :sem    turn semantic search ON/OFF (compare the results)
     :more   show the next 10 results
     :quit   exit
+  Anything else you type is a search.
 
 
-STEP 7 - THINGS TO TRY (expected on the 20,000-line sample)
-  film         also searched as: movie films directed documentary drama
-               about 8,200 results with semantic ON, about 3,400 with it OFF
-  car          also searched as: vehicle truck cars driver driving
-               about 1,090 results ON, about 670 OFF
-  scary movie  scary also searched as: frightening weird creepy funny awful
-  automobile   no document contains it, but it still finds docs about
-               "auto" and "motor" (semantic only)
-  zzzzqqq      "not found anywhere, ignored"
-  data structures and algorithms
-               every word must appear in the result (multi-word AND search)
+STEP 8 - THINGS TO TRY (20,000-line sample)
+  film          also searched as: movie films directed documentary drama
+                about 8,200 results with semantic ON, about 3,400 with it OFF
+  car           also searched as: vehicle truck cars driver driving
+                about 1,090 results ON, about 670 OFF
+  scary movie   scary also searched as: frightening weird creepy funny awful
+                movie also searched as: film movies films hollywood comedy
+                366 results ON, 41 OFF
+                (multi-word search: every query word, or a similar word, must
+                appear in the result)
+  automobile    no document contains this word, but semantic search still finds
+                61 documents through "auto" and "motor" (0 results with :sem OFF)
+  zzzzqqq       "not found anywhere, ignored"
 
-  Each result shows: docId, score, [Q]uestion or [A]nswer, title, votes, views.
-  The first query after starting can be slower (disk not cached yet).
-  Later queries should take a few milliseconds.
+  Each result shows: docId, score, [Q]uestion or [A]nswer, the title, the votes
+  and the views. Results with exact word matches rank above similar-word matches.
+  The first search after starting can be slower (the disk is not cached yet).
+  Later searches take a few milliseconds.
 
-STEP 8 - ADD NEW DOCUMENTS (dynamic content)
+
+STEP 9 - ADD NEW DOCUMENTS (dynamic content)
   Inside ./search_demo:
-    :addjson sample_new_docs.json   adds documents from a JSON file (dataset field names)
-    :addtext sample_new_doc.txt     adds a plain text file as ONE document
-                                    (line 1 = title, optional "Tags: a, b" line, rest = body)
+    :addjson sample_new_docs.json   adds the documents of a JSON file
+    :addtext sample_new_doc.txt     adds a text file as ONE document
+                                    (line 1 = title, optional "Tags: a, b" line,
+                                     the rest = text)
     :add                            asks for title, tags and text, then adds it
 
-  With the 20,000-line sample you should see:
+  You should see:
     :addjson sample_new_docs.json  ->  added 3, skipped 1 ... (docIds 18009 to 18011)
                                        problem: item 4: the document has no searchable words
     :addtext sample_new_doc.txt    ->  added docId 18012 (1 new words)
     quokkazilla      ->  2 results (the new question and its answer)
     flumbleswitch    ->  1 result
-  New documents show up in searches immediately, and are still there after
-  restarting the demo.
+  (The 4th JSON item is empty on purpose, to show that a bad document is
+   skipped without stopping the others.)
 
-  To undo the test documents: delete all generated files (see PROBLEMS) and
-  repeat step 3. Do not commit the generated files.
+  New documents are searchable immediately and are still there after you
+  restart the demo.
+
+  To undo the test documents, delete all generated files (see PROBLEMS) and
+  repeat from step 4. Do not commit the generated files.
+
+
+OPTIONAL - CHECK THE BARRELS
+  g++ -O2 -std=c++17 verify_barrels.cpp -o verify_barrels
+  ./verify_barrels
+  It compares every word read through the barrels with inverted_index.txt.
+  "mismatches: 0" means the barrels are correct.
+
 
 PROBLEMS
-- "lexicon.txt not found" or "Barrels not found": step 3 was not done, or you
+- "lexicon.txt not found" or "Barrels not found": step 4 was not done, or you
   are in a different folder. Run the programs in order, from the repo folder.
-- "similar_words.txt not found, semantic search is OFF": do step 5.
-- "Could not open glove.6B.100d.txt": the file is not in this folder, or the
-  path in the command is wrong.
-- Compile error mentioning shared_mutex or C++17: g++ is too old (need 7+).
-- Switching to a different dataset: delete the old generated files first
+- "similar_words.txt not found, semantic search is OFF": do step 6.
+- "Could not open ../glove.6B.100d.txt": the file is not where the path says.
+- Compile error about shared_mutex, mutex or C++17: your g++ is too old, or it
+  has no POSIX threads (see WHAT YOU NEED).
+- Want to start again or switch dataset: delete the generated files
     rm lexicon.txt forward_index.txt docs.txt inverted_index.txt \
-       barrels_meta.txt barrel_* similar_words.txt
-  and repeat from step 3.
+       barrels_meta.txt barrel_* similar_words.txt delta_index.txt
+  and repeat from step 4.
