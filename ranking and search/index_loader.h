@@ -34,6 +34,14 @@ struct DocInfo {
     string snippet;
 };
 
+const string SITE_URL = "https://movies.stackexchange.com";
+
+// Builds the link to the original post on Stack Exchange.
+inline string getPostUrl(const DocInfo& doc) {
+    if (doc.postType == 1) return SITE_URL + "/questions/" + doc.postId;
+    return SITE_URL + "/a/" + doc.postId;   // answers redirect to their question
+}
+
 class IndexLoader {
 public:
     // map of lexicons

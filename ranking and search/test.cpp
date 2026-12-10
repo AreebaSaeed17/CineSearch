@@ -27,19 +27,13 @@ void printResults(IndexLoader& index, const vector<SearchResult>& results, int h
             else
                 cout << doc.snippet.substr(0, 80);
         }
-       cout << "  (matched " << results[i].matchedWords << ", score " << fixed << setprecision(2) << results[i].score << ")\n";
-        if (shown > 0) {
-        int firstQ = results[0].docId;
-        cout << "\nAnswers to #1: " << index.getAnswers(firstQ).size() << endl;
-        for (int a : index.getAnswers(firstQ))
-            cout << "  [" << index.docs[a].score << " votes] "
-                 << index.docs[a].snippet.substr(0, 80) << endl;
-    }
+        cout << "  (matched " << results[i].matchedWords << ", score " << fixed << setprecision(2) << results[i].score << ")\n";
+        cout << "   link: " << getPostUrl(doc) << endl;
     }
 }
 
 int main(int argc, char* argv[]) {
-    string dataFolder = "output";
+    string dataFolder = "../output";
     if (argc >= 2) dataFolder = argv[1];
 
     IndexLoader index;

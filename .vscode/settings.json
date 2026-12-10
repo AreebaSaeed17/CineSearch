@@ -1,3 +1,7 @@
 {
-    "git.ignoreLimitWarning": true
+    "code-runner.executorMap": {
+        "cpp": "cd $workspaceRoot; $cpps = Get-ChildItem -Recurse -Filter *.cpp | ForEach-Object { $_.FullName }; $incs = Get-ChildItem -Recurse -Directory | ForEach-Object { '-I' + $_.FullName }; g++ $cpps -I. $incs -o app.exe; if ($?) { ./app.exe }"
+    },
+    "code-runner.runInTerminal": true,
+    "code-runner.saveAllFilesBeforeRun": true
 }

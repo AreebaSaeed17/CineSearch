@@ -1,0 +1,19 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Run Ranking & Search",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/ranking and search/test.exe",
+            "args": [],
+            "stopAtEntry": false,
+            "cwd": "${workspaceFolder}/ranking and search",
+            "environment": [],
+            "externalConsole": false,
+            "MIMode": "gdb",
+            "preLaunchTask": "Build Ranking and Search"
+        }
+    ]
+}
+

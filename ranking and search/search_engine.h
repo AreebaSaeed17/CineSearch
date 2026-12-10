@@ -18,7 +18,7 @@ one word is misspelled or missing.
 #include <vector>
 #include <string>
 #include <algorithm>
-#include "text_utils.h"
+#include "../indexing-phase1/text_utils.h"
 #include "index_loader.h"
 #include "ranking.h"
 using namespace std;
