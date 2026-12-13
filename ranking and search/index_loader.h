@@ -16,7 +16,8 @@ and read that single line when a query needs the word.
 #include <unordered_map>
 using namespace std;
 
-#include "../barrels/barrels.h" // also defines struct Posting (docId, frequency, inTitle)
+#include "../barrels/barrels.h"              // also defines struct Posting (docId, frequency, inTitle)
+#include "../semantic/semantic.h"            // loads similar_words.txt for semantic search
 
 // Stores metadata about one document
     // one document = (one line of docs.txt)
@@ -45,6 +46,12 @@ public:
     // map of lexicons
         // lexicon stores each word and its wordid as key-value pair
     unordered_map<string, int> lexicon;
+    // reverse lexicon: stores wordId -> word string (used to display expanded synonyms)
+    vector<string> idToWord;
+    // semantic expander (loads similar_words.txt if available)
+    SemanticExpander semantic;
+    bool hasSemantic = false;
+
     // list of docs
         // each entry in the list is info of one document
     vector<DocInfo> docs;
@@ -58,6 +65,12 @@ public:
     bool loadAll(const string& dataFolder) {
         if (!loadLexicon(dataFolder + "/lexicon.txt")) return false;
         if (!loadDocs(dataFolder + "/docs.txt")) return false;
+
+        // Optional: if similar_words.txt exists in dataFolder, enable semantic search
+        hasSemantic = semantic.load(dataFolder + "/similar_words.txt");
+        if (hasSemantic) {
+            cout << "Loaded semantic expansions (" << semantic.size() << " words)" << endl;
+        }
 
         barrelFolder() = dataFolder;      // tell the barrel code where its files are
         if (barrels.init()) {
@@ -133,6 +146,10 @@ private:
         int wordId;
         while (file >> word >> wordId) {
             lexicon[word] = wordId;
+            if (wordId >= (int)idToWord.size()) {
+                idToWord.resize(wordId + 1);
+            }
+            idToWord[wordId] = word;
         }
         return true;
     }

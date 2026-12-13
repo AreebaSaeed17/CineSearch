@@ -1,23 +1,8 @@
-/*
-this handles single and multiword queries
-
-Algo:
-1. Split the query into words using tokenize() defined for indexing.
-2. For each word, get its list of documents from the inverted index.
-3. For each document, add up the word scores and count how many query words it has.
-4. Sort: documents with MORE of the query words come first,and among equal ones, 
-         the higher final score comes first.
-
-- So a document containing all the words is always above one containing only some of them.
-- Documents containing only some words still appear (below), which helps when
-one word is misspelled or missing.
-
-*/
-
 #pragma once
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <unordered_map>
 #include "../indexing-phase1/text_utils.h"
 #include "index_loader.h"
 #include "ranking.h"
@@ -26,70 +11,96 @@ using namespace std;
 struct SearchResult {
     int docId;
     double score;
-    // how many of the query words this document contains
-    int matchedWords;   
+    int matchedWords;   // how many query concepts (exact or synonym) this doc matched
 };
 
-// unknownWords is filled with query words that are not in the lexicon.
-inline vector<SearchResult> searchQuery(IndexLoader& index, const string& query,
-                                        vector<string>& unknownWords) {
-    // split the query 
-    // sort and remove duplicates
-    // this ensures that repeated words dont artificially boost up the score 
+inline vector<SearchResult> searchQuery(
+    IndexLoader& index,
+    const string& query,
+    vector<string>& unknownWords,
+    vector<pair<string, vector<string>>>* expansions = nullptr, // optional: shows expanded words
+    bool useSemantic = true
+) {
     vector<string> words = tokenize(query);
     sort(words.begin(), words.end());
     words.erase(unique(words.begin(), words.end()), words.end());
 
     int totalDocs = index.totalDocs();
-    // textscore = how much score has this doc accumulated by matching of words?
-    vector<double> textScore(totalDocs, 0.0);   
-    // store the count of number of times the doc matched queury words
-    vector<int> matchedCount(totalDocs, 0);     
-    // documents that matched at least one word
-    // instead of scanning each doc, we'll only look at candidate docs.
-    vector<int> candidateDocs;                  
-    
-    
-    // for each word in query that has passed above check, get its wordid
-        // go through the list of docs it is in
+    vector<double> textScore(totalDocs, 0.0);
+    vector<int> matchedCount(totalDocs, 0);
+    vector<int> candidateDocs;
+
+    // Skip semantic expansion for ultra-common words (>50% of all docs, like "the" or "movie")
+    const double MAX_EXPAND_DF_RATIO = 0.5;
+
     for (const string& word : words) {
+        // Maps docId -> best score for THIS query word (across exact match + its synonyms)
+        unordered_map<int, double> groupBestScore;
+        bool tooCommon = false;
+
         int wordId = index.getWordId(word);
-        // for words that dont appear in the lexicon and hence are unknown are stored to display error to user
-        if (wordId == -1) {
+        if (wordId != -1) {
+            vector<Posting> postings = index.getPostings(wordId);
+            int df = (int)postings.size();
+            if (df > 0) {
+                double rarity = calculateRarity(totalDocs, df);
+                for (const Posting& posting : postings) {
+                    groupBestScore[posting.docId] = calculateWordScore(posting, rarity);
+                }
+            }
+            if (df > MAX_EXPAND_DF_RATIO * totalDocs) {
+                tooCommon = true;
+            }
+        }
+
+        // Semantic expansion (also rescues OOV words where wordId == -1)
+        if (useSemantic && index.hasSemantic && !tooCommon) {
+            const vector<SimilarWord>& similars = index.semantic.getSimilar(word);
+            vector<string> usedSynonyms;
+
+            for (const SimilarWord& sw : similars) {
+                vector<Posting> synPostings = index.getPostings(sw.wordId);
+                int synDf = (int)synPostings.size();
+                if (synDf == 0 || synDf > MAX_EXPAND_DF_RATIO * totalDocs) continue;
+
+                double synRarity = calculateRarity(totalDocs, synDf);
+                for (const Posting& posting : synPostings) {
+                    double s = calculateWordScore(posting, synRarity) * sw.similarity * SYNONYM_WEIGHT;
+                    auto it = groupBestScore.find(posting.docId);
+                    if (it == groupBestScore.end()) {
+                        groupBestScore[posting.docId] = s;
+                    } else if (s > it->second) {
+                        it->second = s; // keep best match within this word's group
+                    }
+                }
+
+                if (sw.wordId >= 0 && sw.wordId < (int)index.idToWord.size()) {
+                    usedSynonyms.push_back(index.idToWord[sw.wordId]);
+                }
+            }
+
+            if (expansions != nullptr && !usedSynonyms.empty()) {
+                expansions->push_back({word, usedSynonyms});
+            }
+        }
+
+        // Only mark word as unknown if NEITHER exact match NOR any synonym matched
+        if (groupBestScore.empty()) {
             unknownWords.push_back(word);
             continue;
         }
 
-        // find occurences of that particular wordID
-        // and find rarity
-        // the rare the word, the greater the score
-        vector<Posting> postings = index.getPostings(wordId);
-        double rarity = calculateRarity(totalDocs, (int)postings.size());
-
-        // go to every document that has that word
-        // {word is basically the one that the loop is currently at}
-        // keep count of #of times that doc has that word
-        for (const Posting& posting : postings) {
-            if (matchedCount[posting.docId] == 0) {
-                candidateDocs.push_back(posting.docId);   // first time we see this document
+        // Merge this query word's group into global candidate scores
+        for (const auto& entry : groupBestScore) {
+            int docId = entry.first;
+            if (matchedCount[docId] == 0) {
+                candidateDocs.push_back(docId);
             }
-
-            /*
-            eg - if search is quantum computer {suppose both come in same doc}
-               then 
-               when the loop is running for quantum, matchedcount = 1
-               when it goes to computer, matchedcount = 2
-
-               - The document keeps accumulating score as more matching words are found
-            */
-            matchedCount[posting.docId]++;
-            textScore[posting.docId] += calculateWordScore(posting, rarity);
+            matchedCount[docId]++;
+            textScore[docId] += entry.second;
         }
     }
 
-    // add the metadata score and make the result list
-    // only loop through candidate documents
-    // metadata will act like bonus score for the docs that matched
     vector<SearchResult> results;
     results.reserve(candidateDocs.size());
     for (int docId : candidateDocs) {
@@ -100,8 +111,6 @@ inline vector<SearchResult> searchQuery(IndexLoader& index, const string& query,
         results.push_back(result);
     }
 
-    // sort the result
-    // more matched words first, then higher score first
     sort(results.begin(), results.end(), [](const SearchResult& a, const SearchResult& b) {
         if (a.matchedWords != b.matchedWords) return a.matchedWords > b.matchedWords;
         return a.score > b.score;

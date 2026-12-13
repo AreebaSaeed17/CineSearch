@@ -21,6 +21,9 @@ const double UPVOTE_WEIGHT    = 0.5;   // importance of the post's score (upvote
 const double VIEWS_WEIGHT     = 0.2;   // importance of the view count
 const double RECENCY_WEIGHT   = 0.1;   // importance of how new the post is
 const int    OLDEST_YEAR      = 2011;  // the site started around this year
+const double SYNONYM_WEIGHT = 0.5; // synonym match counts at most half as much as an exact match
+                                   // this will prevent the synonym from outranking exact match.
+                                   
 
 // Rare words are more important than common words.
 // basic words/articels like "the" is in almost every document == small value.
