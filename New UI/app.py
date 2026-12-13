@@ -9,7 +9,7 @@ import bisect, heapq, json, math, os, re, subprocess, threading, time
 from collections import defaultdict
 from flask import Flask, jsonify, request, send_from_directory
 
-DATA_DIR = os.environ.get("CINE_DATA", "data")
+DATA_DIR = "../output"
 SITE_URL = "https://movies.stackexchange.com"   # CHANGE to the StackExchange site your Posts.xml came from
 K1, B, TITLE_BOOST = 1.2, 0.75, 1.5             # BM25 parameters + boost for words in title/tags
 STOP_DF_RATIO = 0.4                             # words in >40% of docs are ignored (indexer keeps stopwords)
