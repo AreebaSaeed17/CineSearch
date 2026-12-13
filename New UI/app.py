@@ -144,9 +144,12 @@ def make_completer(engine):
     if os.path.isfile(exe):
         print("Autocomplete: C++ (" + exe + ")")
         return CppAutocomplete(DATA_DIR, exe)
-    from autocomplete import Autocompleter           # Python fallback (autocomplete.py)
-    print("Autocomplete: Python fallback (compile autocomplete.cpp to use the C++ version)")
-    return Autocompleter(engine)
+    class PythonCompleter:
+        def suggest(self, text):
+            suggestions = engine.autocomplete(text)
+            return [dict(s, kind="word") for s in suggestions]
+    print("Autocomplete: Python fallback")
+    return PythonCompleter()
 
 # -------------------------------------------------------------- web app
 app = Flask(__name__, static_folder="static")
@@ -155,7 +158,7 @@ completer = make_completer(engine)
 
 @app.get("/")
 def index():
-    return send_from_directory("static", "index.html")
+    return send_from_directory(app.root_path, "index.html")
 
 @app.get("/api/search")
 def api_search():

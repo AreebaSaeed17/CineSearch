@@ -29,6 +29,7 @@ body {
     radial-gradient(ellipse 70% 45% at 50% 0%, rgba(255, 207, 120, .16), transparent 70%),
     linear-gradient(#1b0a0e, var(--night) 60%);
   background-attachment: fixed;
+  display: flex; flex-direction: column;
 }
 /* side drapes */
 body::before, body::after {
@@ -47,7 +48,7 @@ body::after {
 @media (max-width: 760px) { body::before, body::after { display: none; } }
 
 :focus-visible { outline: 3px solid var(--bulb); outline-offset: 2px; }
-.wrap { position: relative; z-index: 1; max-width: 780px; margin: 0 auto; padding: 0 20px 72px; }
+.wrap { position: relative; z-index: 1; flex: 1; width: 100%; max-width: 780px; margin: 0 auto; padding: 0 20px 56px; }
 
 /* ---------- marquee ---------- */
 header { padding: 40px 0 8px; }
@@ -175,6 +176,16 @@ nav button:disabled { opacity: .35; cursor: default; }
 .empty h2 { margin: 0 0 6px; font: 400 1.6rem/1.2 var(--display); color: var(--screen); }
 .empty p { margin: 0; color: #c9b595; }
 
+
+/* ---------- footer (data attribution / licence) ---------- */
+footer {
+  position: relative; z-index: 2; padding: 14px clamp(16px, 3vw, 40px);
+  background: var(--night); border-top: 1px dashed rgba(217, 164, 65, .45);
+}
+footer p { margin: 0; color: #a8967c; font-size: .75rem; line-height: 1.5; text-align: left; }
+footer a { color: var(--brass); text-underline-offset: 2px; }
+footer a:hover { color: var(--bulb); }
+
 @media (max-width: 520px) {
   .marquee { padding: 40px 30px 34px; }
   .ticket { --stub: 66px; }
@@ -224,6 +235,19 @@ nav button:disabled { opacity: .35; cursor: default; }
     <button id="prev">Previous</button><span id="pageinfo"></span><button id="next">Next</button>
   </nav>
 </div>
+
+  <footer>
+    <p>
+      Search results are posts from
+      <a href="https://movies.stackexchange.com" target="_blank" rel="noopener">Movies &amp; TV Stack Exchange</a>,
+      taken from the Stack Exchange data dump. The content was written by its users and is licensed under
+      <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA</a>
+      (version 2.5, 3.0 or 4.0, depending on when each post was written).
+      Posts are processed for search and shown as shortened previews; every result links to the original post,
+      where its author is credited.
+      CineSearch is a university course project and is not affiliated with Stack Exchange.
+    </p>
+  </footer>
 
 <script>
 const $ = id => document.getElementById(id);
