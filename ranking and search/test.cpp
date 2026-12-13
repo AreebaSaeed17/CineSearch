@@ -33,7 +33,7 @@ void printResults(IndexLoader& index, const vector<SearchResult>& results, int h
 }
 
 int main(int argc, char* argv[]) {
-    string dataFolder = "../output";
+    string dataFolder = "output";
     if (argc >= 2) dataFolder = argv[1];
 
     IndexLoader index;

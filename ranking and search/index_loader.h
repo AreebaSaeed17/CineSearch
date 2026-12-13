@@ -1,6 +1,8 @@
 /* Loads the files made by the indexer so the search code can use them.
 The inverted index is NOT loaded fully into memory.
-We only remember where each word's line starts in the file and read that single line when a query needs the word.
+If barrels exist, the postings are read from the barrels (see barrels.h).
+If not, we remember where each word's line starts in inverted_index.txt
+and read that single line when a query needs the word.
 */
 #pragma once
 #include <iostream>
@@ -8,17 +10,13 @@ We only remember where each word's line starts in the file and read that single 
 #include <fstream>
 #include <sstream>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include <unordered_map>
 using namespace std;
 
-// One entry in a word's list = "the word is in document docId"
-struct Posting {
-    int docId;
-    int frequency;   // how many times the word appears in that document
-    int inTitle;     // 1 if the word is in the title or tags
-};
+#include "../barrels/barrels.h" // also defines struct Posting (docId, frequency, inTitle)
 
 // Stores metadata about one document
     // one document = (one line of docs.txt)
@@ -46,18 +44,29 @@ class IndexLoader {
 public:
     // map of lexicons
         // lexicon stores each word and its wordid as key-value pair
-    unordered_map<string, int> lexicon;  
+    unordered_map<string, int> lexicon;
     // list of docs
         // each entry in the list is info of one document
-    vector<DocInfo> docs;       
-    unordered_map<int, int> postIdToDocId;   // Stack Exchange post id -> docId 
+    vector<DocInfo> docs;
+    unordered_map<int, int> postIdToDocId;       // Stack Exchange post id -> docId
     unordered_map<int, vector<int>> answersOf;   // question docId -> its answer docIds
+
     // Loads everything from the given folder
-    // Returns false if any of the 3 fetched files are missing
+    // Returns false if lexicon.txt or docs.txt is missing
+    // If barrels_meta.txt is found in the folder, barrels are used.
+    // Otherwise it falls back to reading inverted_index.txt directly.
     bool loadAll(const string& dataFolder) {
-        return loadLexicon(dataFolder + "/lexicon.txt") &&
-               loadDocs(dataFolder + "/docs.txt") &&
-               loadInvertedIndexPositions(dataFolder + "/inverted_index.txt");
+        if (!loadLexicon(dataFolder + "/lexicon.txt")) return false;
+        if (!loadDocs(dataFolder + "/docs.txt")) return false;
+
+        barrelFolder() = dataFolder;      // tell the barrel code where its files are
+        if (barrels.init()) {
+            useBarrels = true;
+            cout << "Using barrels" << endl;
+            return true;
+        }
+        cout << "Barrels not found, reading inverted_index.txt directly" << endl;
+        return loadInvertedIndexPositions(dataFolder + "/inverted_index.txt");
     }
 
     // takes the word being searched as an input
@@ -69,16 +78,20 @@ public:
     }
 
     int totalDocs() const { return (int)docs.size(); }
-    
-    const vector<int>& getAnswers(int questionDocId) const {
-    static const vector<int> none;
-    auto it = answersOf.find(questionDocId);
-    return it == answersOf.end() ? none : it->second;
-}
 
-    // Reads the list of documents for one word from the inverted index file
-    // uses the directory made by loadInvertedIndexPositions() to jump straight to the line containing that word.
+    const vector<int>& getAnswers(int questionDocId) const {
+        static const vector<int> none;
+        auto it = answersOf.find(questionDocId);
+        return it == answersOf.end() ? none : it->second;
+    }
+
+    // Returns the list of documents for one word
+    // with barrels: the barrel code finds the right barrel and reads only that word's line
+    // without barrels: uses the directory made by loadInvertedIndexPositions()
+    //                  to jump straight to the line containing that word.
     vector<Posting> getPostings(int wordId) {
+        if (useBarrels) return barrels.getPostings(wordId);
+
         vector<Posting> postings;
 
         auto it = lineStart.find(wordId);
@@ -105,9 +118,12 @@ public:
     }
 
 private:
-    // read the actual invertedindex.txt
+    BarrelManager barrels;       // reads postings from the barrel files
+    bool useBarrels = false;     // true if barrels_meta.txt was found
+
+    // read the actual invertedindex.txt (only used when there are no barrels)
     ifstream invertedFile;
-    unordered_map<int, streampos> lineStart;   
+    unordered_map<int, streampos> lineStart;
 
     bool loadLexicon(const string& path) {
         ifstream file(path);
@@ -122,16 +138,17 @@ private:
     }
 
     void buildAnswerLinks() {
-    for (int i = 0; i < (int)docs.size(); i++) {
-        if (docs[i].postType != 2) continue;
-        auto it = postIdToDocId.find(docs[i].parentId);
-        if (it != postIdToDocId.end()) answersOf[it->second].push_back(i);
+        for (int i = 0; i < (int)docs.size(); i++) {
+            if (docs[i].postType != 2) continue;
+            auto it = postIdToDocId.find(docs[i].parentId);
+            if (it != postIdToDocId.end()) answersOf[it->second].push_back(i);
+        }
+        // best-voted answer first
+        for (auto& entry : answersOf)
+            sort(entry.second.begin(), entry.second.end(),
+                 [&](int a, int b) { return docs[a].score > docs[b].score; });
     }
-    // best-voted answer first
-    for (auto& entry : answersOf)
-        sort(entry.second.begin(), entry.second.end(),
-             [&](int a, int b) { return docs[a].score > docs[b].score; });
-}
+
     bool loadDocs(const string& path) {
         ifstream file(path);
         if (!file.is_open()) { cout << "Cannot open " << path << endl; return false; }
@@ -164,18 +181,16 @@ private:
             doc.views = atoi(views.c_str());
             postIdToDocId[atoi(doc.postId.c_str())] = (int)docs.size();
             docs.push_back(doc);   // line number = docId
-            
         }
         buildAnswerLinks();
         return true;
-
     }
 
     // Goes through the inverted index file once and remembers where each line starts.
     // Instead of loading the entire inverted index into RAM, it builds a directory.
     // When loadInvertedIndexPositions() runs, it visits every line and stores:
     //          wordId -> start position for each of the words
-    // now later when we pass in a word to search in the later defined function, we seek help from here to jump straight 
+    // now later when we pass in a word to search in the later defined function, we seek help from here to jump straight
     // to the line that has that wordid instead of reading every line of the file.
     bool loadInvertedIndexPositions(const string& path) {
         invertedFile.open(path);
