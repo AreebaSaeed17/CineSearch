@@ -52,10 +52,18 @@ int main(int argc, char* argv[]) {
         if (query.empty()) continue;
 
         vector<string> unknownWords;
+        vector<pair<string, vector<string>>> expansions;
         auto start = chrono::steady_clock::now();
-        vector<SearchResult> results = searchQuery(index, query, unknownWords);
+        vector<SearchResult> results = searchQuery(index, query, unknownWords, &expansions);
         auto end = chrono::steady_clock::now();
 
+        for (const auto& exp : expansions) {
+            cout << "Expanded '" << exp.first << "' -> ";
+            for (size_t i = 0; i < exp.second.size(); i++) {
+                cout << exp.second[i] << (i + 1 < exp.second.size() ? ", " : "");
+            }
+            cout << endl;
+        }
         for (const string& word : unknownWords) cout << "Word not found: " << word << endl;
         cout << results.size() << " results in "
              << chrono::duration_cast<chrono::milliseconds>(end - start).count() << " ms" << endl;
