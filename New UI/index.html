@@ -127,7 +127,7 @@ button.go:hover { background: #a42038; }
 #suggest b, #suggest mark { background: none; color: var(--bulb); font-weight: 700; }
 #suggest li[data-fuzzy="1"] .n { color: var(--brass); font-style: italic; }
 
-.filters { display: flex; justify-content: center; gap: 8px; margin-top: 22px; }
+.filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 22px; }
 .filters button {
   padding: 6px 18px; font: 500 1rem var(--sans); color: var(--screen); background: transparent;
   border: 1.5px solid rgba(217, 164, 65, .6); border-radius: 99px; cursor: pointer; transition: background .15s;
@@ -136,6 +136,42 @@ button.go:hover { background: #a42038; }
 .filters button[aria-pressed=true] { background: var(--brass); color: var(--ink); border-color: var(--brass); font-weight: 700; }
 
 #status { margin: 26px 0 12px; color: #c9b595; font-size: .98rem; min-height: 1.5em; text-align: center; }
+
+#expanded { margin: -4px 0 14px; color: #c9b595; font-size: .92rem; text-align: center; }
+#expanded:empty { display: none; }
+#expanded b { color: var(--bulb); font-weight: 600; }
+.filters button.toggle { margin-left: 10px; border-style: dashed; }
+
+/* ---------- add document popup ---------- */
+dialog { padding: 0; width: min(540px, calc(100vw - 32px)); color: var(--screen); background: #1f0d12;
+  border: 1px solid var(--brass); border-radius: 8px; box-shadow: 0 24px 60px rgba(0,0,0,.7), 0 0 40px rgba(255,190,90,.12); }
+dialog::backdrop { background: rgba(8, 3, 5, .78); }
+.addform { display: grid; gap: 14px; padding: 22px 24px 20px; }
+.addform h2 { margin: 0; font: 400 1.7rem/1.2 var(--display); text-shadow: 0 0 14px rgba(255,170,70,.35); }
+.addform label, .addform legend { display: block; margin-bottom: 4px; padding: 0; color: var(--brass); font-size: .92rem; }
+.addform .hint { color: #b9a58a; font-size: .82rem; }
+.addform input[type=text], .addform textarea {
+  display: block; width: 100%; padding: 10px 12px; font: inherit; color: var(--ink); background: var(--paper);
+  border: 0; border-radius: 4px; }
+.addform textarea { min-height: 120px; resize: vertical; }
+.addform input[type=text]:focus, .addform textarea:focus { outline: 3px solid var(--bulb); outline-offset: 1px; }
+.typepick { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.typepick legend { width: 100%; }
+.typepick label { position: relative; margin: 0; cursor: pointer; }
+.typepick input { position: absolute; opacity: 0; }
+.typepick span { display: inline-block; padding: 5px 18px; color: var(--screen); border: 1.5px solid rgba(217,164,65,.6); border-radius: 99px; }
+.typepick input:checked + span { background: var(--brass); color: var(--ink); border-color: var(--brass); font-weight: 700; }
+.typepick input:focus-visible + span { outline: 3px solid var(--bulb); outline-offset: 2px; }
+#addMsg { min-height: 1.5em; color: #c9b595; font-size: .95rem; }
+#addMsg.err { color: #ff9a8a; }
+#addMsg button { margin-left: 8px; padding: 0; color: var(--bulb); background: none; border: 0; font: inherit; text-decoration: underline; cursor: pointer; }
+.actions { display: flex; justify-content: flex-end; gap: 10px; }
+.actions button { padding: 9px 22px; font: 700 1rem var(--sans); border-radius: 6px; cursor: pointer; }
+.actions .go { color: #fbeed0; background: var(--velvet); border: 0; }
+.actions .go:hover { background: #a42038; }
+.actions .go:disabled { opacity: .5; cursor: default; }
+.actions .ghost { color: var(--screen); background: transparent; border: 1.5px solid rgba(217,164,65,.7); }
+.badge { padding: 0 10px; color: #fbeed0; background: var(--velvet); border-radius: 99px; font-size: .82rem; }
 
 /* ---------- result tickets ---------- */
 article { margin: 0 0 16px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)); }
@@ -227,9 +263,12 @@ footer a:hover { color: var(--bulb); }
       <button type="button" data-type="all" aria-pressed="true">All</button>
       <button type="button" data-type="question" aria-pressed="false">Questions</button>
       <button type="button" data-type="answer" aria-pressed="false">Answers</button>
+      <button type="button" id="sem" class="toggle" aria-pressed="true" title="Also search for words with a similar meaning" hidden>Similar words: on</button>
+      <button type="button" id="addBtn" aria-haspopup="dialog">+ Add Document</button>
     </div>
   </header>
   <div id="status" role="status" aria-live="polite"></div>
+  <div id="expanded"></div>
   <main id="results"></main>
   <nav id="pager" hidden>
     <button id="prev">Previous</button><span id="pageinfo"></span><button id="next">Next</button>
@@ -249,10 +288,28 @@ footer a:hover { color: var(--bulb); }
     </p>
   </footer>
 
+<dialog id="addDialog" aria-labelledby="addTitle">
+  <form id="addForm" class="addform">
+    <h2 id="addTitle">Add a document</h2>
+    <div><label for="aTitle">Title</label><input type="text" id="aTitle" maxlength="300" required autocomplete="off"></div>
+    <div><label for="aBody">Body / Snippet</label><textarea id="aBody" maxlength="20000" required></textarea></div>
+    <div><label for="aTags">Tags <span class="hint">comma-separated, e.g. sci-fi, time-travel</span></label><input type="text" id="aTags" maxlength="200" autocomplete="off"></div>
+    <fieldset class="typepick"><legend>Type</legend>
+      <label><input type="radio" name="atype" value="question" checked><span>Question</span></label>
+      <label><input type="radio" name="atype" value="answer"><span>Answer</span></label>
+    </fieldset>
+    <div id="addMsg" role="status" aria-live="polite"></div>
+    <div class="actions">
+      <button type="button" id="addCancel" class="ghost">Close</button>
+      <button type="submit" id="addSubmit" class="go">Add</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 const $ = id => document.getElementById(id);
 const q = $("q"), box = $("suggest");
-let state = { query: "", page: 1, type: "all" };
+let state = { query: "", page: 1, type: "all", sem: true };
 let sugg = [], active = -1, timer = null, reqId = 0, ctrl = null;
 const cache = new Map();
 
@@ -352,35 +409,45 @@ async function search() {
   document.body.classList.add("searched");
   $("status").textContent = "Searching…";
   try {
-    const url = `/api/search?q=${encodeURIComponent(query)}&page=${state.page}&type=${state.type}`;
+    const url = `/api/search?q=${encodeURIComponent(query)}&page=${state.page}&type=${state.type}&sem=${state.sem ? 1 : 0}`;
     const r = await fetch(url);
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || r.statusText);
     render(d);
   } catch (err) {
-    $("results").innerHTML = "";
+    $("results").innerHTML = ""; $("expanded").innerHTML = "";
     $("pager").hidden = true;
     $("status").textContent = "Could not reach the search server. Check that app.py is running. (" + err.message + ")";
   }
 }
+function showExpansions(d) {
+  const parts = (d.expanded || []).map(e => `<b>${esc(e.word)}</b> also searched as ${e.similar.map(esc).join(", ")}`);
+  if ((d.unknown || []).length) parts.push(`not found anywhere, ignored: ${d.unknown.map(esc).join(", ")}`);
+  $("expanded").innerHTML = parts.join(" &nbsp;·&nbsp; ");
+}
 function render(d) {
+  showExpansions(d);
   $("status").textContent = d.total ? `${d.total.toLocaleString()} results in ${d.took_ms} ms` : "";
   if (!d.total) {
     $("results").innerHTML = `<div class="empty"><h2>No results for “${esc(d.query)}”</h2><p>Try fewer or different words, or switch the filter to All.</p></div>`;
     $("pager").hidden = true; return;
   }
-  $("results").innerHTML = d.results.map(r => `
-    <article class="${r.type === "answer" ? "a" : "q"}"><div class="ticket">
+   $("results").innerHTML = d.results.map(r => `
+    <article class="${r.type === "answer" ? "a" : "q"}" data-docid="${r.id}"><div class="ticket">
       <div class="stub"><span class="kind">${r.type === "question" ? "Question" : "Answer"}</span>
         <span class="votes">${r.score}</span><span class="lbl">votes</span></div>
       <div class="body">
-        <h2><a href="${esc(r.url)}" target="_blank" rel="noopener">${highlight(r.title, d.terms)}</a></h2>
+        <h2>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${highlight(r.title, d.terms)}</a>` : highlight(r.title, d.terms)}</h2>
         <p class="snip">${highlight(r.snippet, d.terms)}${r.snippet.length >= 190 ? "…" : ""}</p>
         <div class="meta">
           <span class="tags">${r.tags.map(t => `<span>${highlight(t, d.terms)}</span>`).join("")}</span>
-          <span>${r.views.toLocaleString()} views</span><span>${esc(r.date)}</span>
+          <span>${r.views.toLocaleString()} views</span><span>${esc(r.date)}</span>${r.added ? '<span class="badge">Added by you</span>' : ""}
+          ${r.type === "question" ? `<button type="button" class="answer-link" data-postid="${r.postId}" data-title="${esc(r.title)}" data-tags="${esc(r.tags.join(", "))}">Answer this</button>` : ""}
+          ${r.added ? `<button type="button" class="edit-link" data-id="${r.id}" data-type="${r.type}" data-title="${esc(r.title)}" data-body="${esc(r.snippet)}" data-tags="${esc(r.tags.join(", "))}">Edit</button>
+                       <button type="button" class="del-link" data-id="${r.id}" data-title="${esc(r.title)}">Delete</button>` : ""}
         </div>
       </div></div></article>`).join("");
+     
   $("pager").hidden = d.pages <= 1;
   $("pageinfo").textContent = `Page ${d.page} of ${d.pages}`;
   $("prev").disabled = d.page <= 1; $("next").disabled = d.page >= d.pages;
@@ -391,12 +458,113 @@ $("form").addEventListener("submit", e => { e.preventDefault(); closeSuggest(); 
 $("prev").onclick = () => { go(state.query, state.page - 1); scrollTo({ top: 0 }); };
 $("next").onclick = () => { go(state.query, state.page + 1); scrollTo({ top: 0 }); };
 $("filters").addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return;
+  const b = e.target.closest("button[data-type]"); if (!b) return;
   state.type = b.dataset.type;
-  document.querySelectorAll("#filters button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  document.querySelectorAll("#filters button[data-type]").forEach(x => x.setAttribute("aria-pressed", x === b));
   if (state.query) go(state.query);
 });
+$("sem").addEventListener("click", () => {
+  state.sem = !state.sem;
+  $("sem").setAttribute("aria-pressed", state.sem);
+  $("sem").textContent = "Similar words: " + (state.sem ? "on" : "off");
+  if (state.query) go(state.query);
+});
+fetch("/api/stats").then(r => r.json()).then(d => { if (d.semantic) $("sem").hidden = false; else state.sem = false; }).catch(() => {});
+
+/* ---------- add / edit / delete document ---------- */
+const dlg = $("addDialog"), addMsg = $("addMsg");
+let currentParentId = 0;
+let editingDocId = null;
+
+$("addBtn").addEventListener("click", () => {
+  currentParentId = 0; editingDocId = null;
+  $("addForm").reset();
+  $("addSubmit").textContent = "Add";
+  addMsg.className = ""; addMsg.textContent = "";
+  dlg.showModal(); $("aTitle").focus();
+});
+
+$("results").addEventListener("click", async e => {
+  const ansBtn = e.target.closest(".answer-link");
+  if (ansBtn) {
+    currentParentId = Number(ansBtn.dataset.postid) || 0;
+    editingDocId = null;
+    $("addForm").reset();
+    $("aTitle").value = ansBtn.dataset.title || "";
+    $("aTags").value = ansBtn.dataset.tags || "";
+    const ansRadio = document.querySelector('input[name="atype"][value="answer"]');
+    if (ansRadio) ansRadio.checked = true;
+    $("addSubmit").textContent = "Add Answer";
+    addMsg.className = "";
+    addMsg.textContent = `Answering question #${currentParentId}`;
+    dlg.showModal(); $("aBody").focus();
+    return;
+  }
+
+  const editBtn = e.target.closest(".edit-link");
+  if (editBtn) {
+    editingDocId = Number(editBtn.dataset.id);
+    currentParentId = 0;
+    $("addForm").reset();
+    $("aTitle").value = editBtn.dataset.title || "";
+    $("aBody").value = editBtn.dataset.body || "";
+    $("aTags").value = editBtn.dataset.tags || "";
+    const radio = document.querySelector(`input[name="atype"][value="${editBtn.dataset.type}"]`);
+    if (radio) radio.checked = true;
+    $("addSubmit").textContent = "Save Changes";
+    addMsg.className = ""; addMsg.textContent = "Editing your post";
+    dlg.showModal(); $("aTitle").focus();
+    return;
+  }
+
+  const delBtn = e.target.closest(".del-link");
+  if (delBtn) {
+    if (!confirm(`Delete “${delBtn.dataset.title}”?`)) return;
+    const id = Number(delBtn.dataset.id);
+    try {
+      const r = await fetch("/api/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || r.statusText);
+      const card = delBtn.closest("article");
+      if (card) card.remove();
+      $("status").textContent = "Post deleted.";
+    } catch (err) {
+      alert(err.message || "Could not delete post.");
+    }
+  }
+});
+
+$("addCancel").addEventListener("click", () => dlg.close());
+dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+$("addForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const kind = document.querySelector("input[name=atype]:checked").value;
+  const isEdit = editingDocId !== null;
+  const endpoint = isEdit ? "/api/edit" : "/api/add";
+  const payload = isEdit
+    ? { id: editingDocId, title: $("aTitle").value, body: $("aBody").value, tags: $("aTags").value, type: kind }
+    : { title: $("aTitle").value, body: $("aBody").value, tags: $("aTags").value, type: kind, parentId: kind === "answer" ? currentParentId : 0 };
+
+  $("addSubmit").disabled = true; addMsg.className = ""; addMsg.textContent = isEdit ? "Saving…" : "Adding…";
+  try {
+    const r = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || r.statusText);
+    cache.clear();
+    addMsg.textContent = isEdit ? `Updated “${d.title}”.` : `Added “${d.title}” as a ${d.type}. It is searchable now.`;
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = "Search for it";
+    b.onclick = () => { dlg.close(); q.value = d.title; go(d.title); };
+    addMsg.appendChild(b);
+    $("addForm").reset();
+    currentParentId = 0; editingDocId = null;
+    $("addSubmit").textContent = "Add";
+  } catch (err) {
+    addMsg.className = "err"; addMsg.textContent = err.message || "Could not save the document.";
+  } finally { $("addSubmit").disabled = false; }
+});
 q.focus();
+
 </script>
 </body>
 </html>
