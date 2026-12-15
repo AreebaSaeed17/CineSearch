@@ -298,6 +298,11 @@ footer a:hover { color: var(--bulb); }
       <label><input type="radio" name="atype" value="question" checked><span>Question</span></label>
       <label><input type="radio" name="atype" value="answer"><span>Answer</span></label>
     </fieldset>
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0;">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <input type="file" id="aFile" accept=".json,.txt" style="flex:1;min-width:0;">
+      <button type="button" id="uploadFileBtn">Upload File (.json / .txt)</button>
+    </div>
     <div id="addMsg" role="status" aria-live="polite"></div>
     <div class="actions">
       <button type="button" id="addCancel" class="ghost">Close</button>
@@ -536,6 +541,7 @@ $("results").addEventListener("click", async e => {
 
 $("addCancel").addEventListener("click", () => dlg.close());
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+
 $("addForm").addEventListener("submit", async e => {
   e.preventDefault();
   const kind = document.querySelector("input[name=atype]:checked").value;
@@ -563,8 +569,32 @@ $("addForm").addEventListener("submit", async e => {
     addMsg.className = "err"; addMsg.textContent = err.message || "Could not save the document.";
   } finally { $("addSubmit").disabled = false; }
 });
-q.focus();
 
+$("uploadFileBtn").addEventListener("click", async () => {
+  const file = $("aFile").files[0];
+  if (!file) { addMsg.className = "err"; addMsg.textContent = "Choose a .json or .txt file first."; return; }
+  const fd = new FormData();
+  fd.append("file", file);
+  $("uploadFileBtn").disabled = true; addMsg.className = ""; addMsg.textContent = "Uploading & indexing…";
+  try {
+    const r = await fetch("/api/add_file", { method: "POST", body: fd });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || r.statusText);
+    cache.clear();
+    addMsg.textContent = `Indexed ${d.added} document(s) from ${esc(file.name)}.`;
+    if (d.title) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = "Search for it";
+      b.onclick = () => { dlg.close(); q.value = d.title; go(d.title); };
+      addMsg.appendChild(b);
+    }
+    $("aFile").value = "";
+  } catch (err) {
+    addMsg.className = "err"; addMsg.textContent = err.message || "File upload failed.";
+  } finally { $("uploadFileBtn").disabled = false; }
+});
+
+q.focus();
 </script>
 </body>
 </html>

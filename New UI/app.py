@@ -97,6 +97,31 @@ def api_add():
     threading.Thread(target=lambda: autocomplete.ask("\x01reload"), daemon=True).start()
     return jsonify(reply)
 
+import tempfile
+
+@app.post("/api/add_file")
+def api_add_file():
+    """Dynamic content addition from uploaded .json or .txt file"""
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify(ok=False, error="Please select a .json or .txt file."), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in (".json", ".txt"):
+        return jsonify(ok=False, error="Only .json or .txt files are supported."), 400
+    fmt = "json" if ext == ".json" else "txt"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
+        f.save(tmp.name)
+        tmp_path = tmp.name
+    try:
+        reply = search_bridge.ask(f"addfile\t{fmt}\t{tmp_path}")
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+    if not reply.get("ok"):
+        return jsonify(reply), 400
+    threading.Thread(target=lambda: autocomplete.ask("\x01reload"), daemon=True).start()
+    return jsonify(reply)
+
 
 @app.post("/api/edit")
 def api_edit():

@@ -21,7 +21,9 @@
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
-#include "query_engine.h"
+#include "../barrels/barrels.h"
+#include "../indexing-phase1/text_utils.h"
+
 
 // ---------------------------------------------------------------- the document that is added
 struct NewDocument {
@@ -198,7 +200,9 @@ public:
     // called after every successfully added document (e.g. so the ranking code can remember its score/views/date)
     using Listener = function<void(int docId, const NewDocument&)>;
 
-    explicit ContentAdder(QueryEngine& e) : engine(e) {}
+    using DocCountFn = function<int()>;
+    explicit ContentAdder(BarrelManager& b, unordered_map<string, int>& lex, vector<string>& idMap, DocCountFn countFn)
+    : barrels(b), lexicon(lex), idToWord(idMap), nextDocIdFn(move(countFn)) {}
     void setListener(Listener l) { listener = move(l); }
 
     // 3. manual (UI form)
@@ -280,7 +284,10 @@ public:
     }
 
 private:
-    QueryEngine& engine;
+    BarrelManager& barrels; 
+    unordered_map<string, int>& lexicon; 
+    vector<string>& idToWord; 
+    DocCountFn nextDocIdFn;
     Listener     listener;
     mutex        writeMutex;        // one document is written at a time
 
@@ -308,8 +315,18 @@ private:
         t = replaceAll(t, "><", ",");
         t = replaceAll(t, "<", "");
         t = replaceAll(t, ">", "");
-        return t;
+        string out;
+        stringstream ss(t);
+        string tag;
+        while (getline(ss, tag, ',')) {
+            tag = trimSpaces(tag);
+            if (tag.empty()) continue;
+            for (char& c : tag) c = (c == ' ') ? '-' : (char)tolower((unsigned char)c);
+            out += (out.empty() ? "" : ",") + tag;
+        }
+        return out;
     }
+
 
     static string nowIso() {
         time_t now = time(nullptr);
@@ -396,18 +413,19 @@ private:
             return result;
         }
 
-        int docId = engine.barrelManager().totalDocs();                // next free id (adders are serialized)
-        string postId = input.postId.empty() ? "new" + to_string(docId) : input.postId;
+
+        int docId = nextDocIdFn();                                     // next free id (adders are serialized)
+        string postId = input.postId.empty() ? to_string(2000000000 + docId) : input.postId;
 
         unordered_map<int, WordInfo> wordsInDoc;
-        unordered_map<string, int> idCache;                            // avoids asking the engine again for repeated words
         auto idOf = [&](const string& w) {
-            auto c = idCache.find(w);
-            if (c != idCache.end()) return c->second;
-            bool isNew;
-            int id = engine.getOrCreateWordId(w, isNew);
-            if (isNew) { lexOut << w << " " << id << "\n"; result.newWords++; }
-            idCache[w] = id;
+            auto it = lexicon.find(w);
+            if (it != lexicon.end()) return it->second;
+            int id = (int)idToWord.size();
+            lexicon[w] = id;
+            idToWord.push_back(w);
+            lexOut << w << " " << id << "\n";
+            result.newWords++;
             return id;
         };
         for (const string& w : titleTokens) { WordInfo& wi = wordsInDoc[idOf(w)]; wi.frequency++; wi.inTitle = 1; }
@@ -430,7 +448,7 @@ private:
         lexOut.flush(); fwdOut.flush(); docsOut.flush();
 
         // d. make it searchable (delta index: short exclusive lock inside, searches keep running)
-        engine.barrelManager().addDocument(docId, postings);
+        barrels.addDocument(docId, postings);
 
         result.ok = true;
         result.docId = docId;

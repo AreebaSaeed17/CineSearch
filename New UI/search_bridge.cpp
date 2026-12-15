@@ -2,7 +2,7 @@
 // Connects the web UI to the REAL backend: barrels.h (inverted index on disk), ranking.h (scoring),
 // semantic.h (similar words from GloVe), text_utils.h (tokenizer). Flask talks to this program over a pipe.
 //
-// Build (from the repo root):  g++ -O2 -std=c++17 bridge/search_bridge.cpp -o search_bridge
+// Build (from the repo root):  g++ -O2 -std=c++17 "New UI"/search_bridge.cpp -o search_bridge
 // Run:                         ./search_bridge <folder with the generated files>
 //
 // Needs in that folder: lexicon.txt, docs.txt, barrels_meta.txt, barrel_N.txt/.idx
@@ -23,6 +23,7 @@
 #define CHDIR chdir
 #endif
 #include <string>
+#include "../dynamic doc addition/content_adder.h"
 
 inline std::string& barrelFolder() { static std::string f = "."; return f; }
 
@@ -42,6 +43,8 @@ unordered_map<int, int> postIdToDocId;  // Stack Exchange post id -> docId (answ
 unordered_set<int> deletedDocs;         // docIds deleted or superseded by an edit (saved in deleted_docs.txt)
 
 BarrelManager barrels(4);
+ContentAdder adder(barrels, lexicon, idToWord, []() { return (int)docs.size(); });
+
 SemanticExpander semantic;
 bool semanticLoaded = false;
 
@@ -83,7 +86,7 @@ bool loadDocs() {                                     // same columns as index_l
         docs.push_back(d);
     }
     return true;
-}
+};
 
 void loadDeleted() {
     ifstream f("deleted_docs.txt");
@@ -212,9 +215,6 @@ string search(const string& query, int page, int perPage, const string& type, bo
 }
 
 
-// add<TAB>title<TAB>body<TAB>tags<TAB>type<TAB>parentId : dynamic content addition.
-// Follows the order barrels.h asks for: lexicon -> forward index -> docs, THEN barrels.addDocument (delta index).
-// Searches see the new document immediately; the generated files are appended to, so it survives a restart.
 string addDocument(string title, string body, string tags, string typeText, string parentIdText = "0") {
     auto trim = [](const string& x) { size_t a = x.find_first_not_of(" \t\r\n"), b = x.find_last_not_of(" \t\r\n"); return a == string::npos ? string() : x.substr(a, b - a + 1); };
     auto fail = [](const string& why) { return "{\"ok\":false,\"error\":" + json(why) + "}"; };
@@ -230,52 +230,31 @@ string addDocument(string title, string body, string tags, string typeText, stri
         if (title.empty()) title = docs[it->second].title;
         if (trim(tags).empty()) tags = docs[it->second].tags;
     }
-
     if (title.empty() || body.empty()) return fail("Title and body are required.");
 
-    string tagList;                                   // "Sci-Fi, time travel" -> "sci-fi,time-travel" (the shape docs.txt uses)
-    stringstream ts(tags); string tag;
-    while (getline(ts, tag, ',')) {
-        tag = trim(tag); if (tag.empty()) continue;
-        for (char& c : tag) c = c == ' ' ? '-' : (char)tolower((unsigned char)c);
-        tagList += (tagList.empty() ? "" : ",") + tag;
+    NewDocument nd;
+    nd.title = title; nd.body = body; nd.tags = tags;
+    nd.postType = to_string(postType);
+    nd.parentId = to_string(parentId);
+
+    AddResult r = adder.addManual(nd);
+    if (!r.ok) return fail(r.error);
+    const DocInfo& d = docs[r.docId];
+    return "{\"ok\":true,\"docId\":" + to_string(r.docId) + ",\"postId\":" + d.postId + ",\"parentId\":" + to_string(d.parentId)
+         + ",\"title\":" + json(d.title) + ",\"type\":\"" + (postType == 1 ? "question" : "answer")
+         + "\",\"newWords\":" + to_string(r.newWords) + "}";
+}
+
+string addFile(const string& format, const string& path) {
+    if (format == "json") {
+        BatchResult b = adder.addFromJsonFile(path);
+        if (b.added == 0 && !b.errors.empty()) return "{\"ok\":false,\"error\":" + json(b.errors[0]) + "}";
+        string firstTitle = !b.docIds.empty() ? docs[b.docIds[0]].title : "";
+        return "{\"ok\":true,\"added\":" + to_string(b.added) + ",\"skipped\":" + to_string(b.skipped) + ",\"title\":" + json(firstTitle) + "}";
     }
-    vector<string> titleTokens = tokenize(title + " " + tagList), bodyTokens = tokenize(body);   // same split as build_forward_index
-    if (titleTokens.empty() && bodyTokens.empty()) return fail("The text has no searchable words.");
-
-    ofstream lexOut("lexicon.txt", ios::app), fwdOut("forward_index.txt", ios::app), docsOut("docs.txt", ios::app);
-    if (!lexOut || !fwdOut || !docsOut) return fail("Cannot write to the data folder.");
-
-    int docId = (int)docs.size(), newWords = 0;
-    auto idFor = [&](const string& w) {               // existing word id, or a new lexicon entry
-        auto it = lexicon.find(w);
-        if (it != lexicon.end()) return it->second;
-        int id = (int)idToWord.size();
-        lexicon[w] = id; idToWord.push_back(w); lexOut << w << " " << id << "\n"; newWords++;
-        return id;
-    };
-    unordered_map<int, DocWord> counts;
-    for (const string& w : titleTokens) { int id = idFor(w); DocWord& d = counts[id]; d.wordId = id; d.frequency++; d.inTitle = 1; }
-    for (const string& w : bodyTokens)  { int id = idFor(w); DocWord& d = counts[id]; d.wordId = id; d.frequency++; }
-    vector<DocWord> words;
-    for (auto& entry : counts) words.push_back(entry.second);
-
-    fwdOut << docId;                                  // forward_index.txt:  docId wordId:frequency:inTitle ...
-    for (const DocWord& w : words) fwdOut << " " << w.wordId << ":" << w.frequency << ":" << w.inTitle;
-    fwdOut << "\n";
-
-    DocInfo d;                                        // docs.txt: docId postId type score views date tags title snippet parentId
-    d.postId = to_string(ADDED_POST_BASE + docId); d.postType = postType; d.score = 0; d.views = 0; d.parentId = parentId;
-    char date[32]; time_t now = time(nullptr); strftime(date, sizeof date, "%Y-%m-%dT%H:%M:%S.000", gmtime(&now));
-    d.date = date; d.tags = tagList; d.title = makeOneLine(title); d.snippet = makeOneLine(body.substr(0, 200));
-    docsOut << docId << "\t" << d.postId << "\t" << d.postType << "\t0\t0\t" << d.date << "\t" << d.tags << "\t" << d.title << "\t" << d.snippet << "\t" << d.parentId << "\n";
-    lexOut.flush(); fwdOut.flush(); docsOut.flush();
-
-    postIdToDocId[atoi(d.postId.c_str())] = docId;
-    docs.push_back(d);
-    barrels.addDocument(docId, words);                // postings go to the delta index (RAM + delta_index.txt)
-    return "{\"ok\":true,\"docId\":" + to_string(docId) + ",\"postId\":" + d.postId + ",\"parentId\":" + to_string(d.parentId) + ",\"title\":" + json(d.title)
-         + ",\"type\":\"" + (postType == 1 ? "question" : "answer") + "\",\"words\":" + to_string(words.size()) + ",\"newWords\":" + to_string(newWords) + "}";
+    AddResult r = adder.addFromTextFile(path);
+    if (!r.ok) return "{\"ok\":false,\"error\":" + json(r.error) + "}";
+    return "{\"ok\":true,\"added\":1,\"docId\":" + to_string(r.docId) + ",\"title\":" + json(docs[r.docId].title) + "}";
 }
 
 string deleteDocument(const string& docIdText) {
@@ -379,7 +358,26 @@ int main(int argc, char** argv) {
         return 1;
     }
     if (!loadLexicon() || !loadDocs()) { cerr << "lexicon.txt / docs.txt not found. Run build_forward first." << endl; return 1; }
+    
     loadDeleted();
+
+     adder.setListener([](int docId, const NewDocument& nd) {
+        DocInfo d;
+        d.postId   = nd.postId;
+        d.postType = atoi(nd.postType.c_str());
+        d.score    = atoi(nd.score.c_str());
+        d.views    = atoi(nd.views.c_str());
+        d.parentId = atoi(nd.parentId.c_str());
+        d.date     = nd.date;
+        d.tags     = nd.tags;
+        d.title    = makeOneLine(nd.title);
+        d.snippet  = makeOneLine(nd.body.substr(0, 200));
+        postIdToDocId[atoi(d.postId.c_str())] = docId;
+        docs.push_back(d);
+    });
+
+
+
     if (!barrels.init()) { cerr << "barrels_meta.txt not found. Run build_inverted and build_barrels first." << endl; return 1; }
     semanticLoaded = semantic.load();
     if (!semanticLoaded) cerr << "similar_words.txt not found: semantic search is OFF (run build_semantic)." << endl;
@@ -403,6 +401,8 @@ int main(int argc, char** argv) {
             cout << deleteDocument(f[1]) << endl;
         else if (f[0] == "debug")
             cout << debugWord(f[1]) << endl;
+        else if (f[0] == "addfile")
+        cout << addFile(f[1], f[2]) << endl;
         else if (f[0] == "search")
             cout << search(f[1], max(1, atoi(f[2].c_str())), max(1, atoi(f[3].c_str())), f[4], f[5] == "1" && semanticLoaded) << endl;
         else cout << "{\"error\":\"unknown request\"}" << endl;
