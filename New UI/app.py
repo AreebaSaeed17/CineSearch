@@ -2,7 +2,7 @@
 CineSearch web server. It is only a thin bridge: every search and every autocomplete suggestion is answered
 by the team's C++ programs, which Flask starts once and talks to over a pipe (one request line in, one JSON line out).
 
-  search_bridge  (bridge/search_bridge.cpp)       barrels.h + ranking.h + semantic.h  -> /api/search, /api/stats, /api/debug
+  search_bridge  (bridge/search_bridge.cpp)       barrels.h + ranking.h + semantic.h  -> /api/search, /api/add, /api/stats, /api/debug
   autocomplete   (autocomplete/autocomplete.cpp)  lexicon + forward index + docs      -> /api/autocomplete
 
 Build (from the repo root):
@@ -73,9 +73,60 @@ def api_search():
 
 @app.get("/api/autocomplete")
 def api_autocomplete():
-    text = request.args.get("q", "")
-    return jsonify(suggestions=autocomplete.ask(text)["suggestions"])
+    text = "".join(c for c in request.args.get("q", "") if c >= " ")      # no control characters (\x01 is the reload command)
+    return jsonify(suggestions=autocomplete.ask(text).get("suggestions", []))
 
+@app.post("/api/add")
+def api_add():
+    """Dynamic content addition: {title, body, tags, type: "question" | "answer", parentId?: int}"""
+    data = request.get_json(silent=True) or {}
+    clean = lambda value, limit: " ".join(str(value or "").split())[:limit]
+    title, body, tags = clean(data.get("title"), 300), clean(data.get("body"), 20000), clean(data.get("tags"), 200)
+    kind = "answer" if str(data.get("type", "")).lower() == "answer" else "question"
+    raw_parent = str(data.get("parentId") or "0").strip()
+    parent_id = raw_parent if raw_parent.isdigit() else "0"
+
+    if not title and kind == "question":
+        return jsonify(ok=False, error="Title is required."), 400
+    if not body:
+        return jsonify(ok=False, error="Body is required."), 400
+
+    reply = search_bridge.ask(f"add\t{title}\t{body}\t{tags}\t{kind}\t{parent_id}")
+    if not reply.get("ok"):
+        return jsonify(reply), 400
+    threading.Thread(target=lambda: autocomplete.ask("\x01reload"), daemon=True).start()
+    return jsonify(reply)
+
+
+@app.post("/api/edit")
+def api_edit():
+    """Edit a UI-added document: {id, title, body, tags, type}"""
+    data = request.get_json(silent=True) or {}
+    clean = lambda value, limit: " ".join(str(value or "").split())[:limit]
+    doc_id = str(data.get("id", "")).strip()
+    title, body, tags = clean(data.get("title"), 300), clean(data.get("body"), 20000), clean(data.get("tags"), 200)
+    kind = "answer" if str(data.get("type", "")).lower() == "answer" else "question"
+    if not doc_id.isdigit():
+        return jsonify(ok=False, error="Valid document id is required."), 400
+    if not title or not body:
+        return jsonify(ok=False, error="Title and body are required."), 400
+    reply = search_bridge.ask(f"edit\t{doc_id}\t{title}\t{body}\t{tags}\t{kind}")
+    if not reply.get("ok"):
+        return jsonify(reply), 400
+    threading.Thread(target=lambda: autocomplete.ask("\x01reload"), daemon=True).start()
+    return jsonify(reply)
+
+@app.post("/api/delete")
+def api_delete():
+    """Delete a UI-added document: {id}"""
+    data = request.get_json(silent=True) or {}
+    doc_id = str(data.get("id", "")).strip()
+    if not doc_id.isdigit():
+        return jsonify(ok=False, error="Valid document id is required."), 400
+    reply = search_bridge.ask(f"delete\t{doc_id}")
+    if not reply.get("ok"):
+        return jsonify(reply), 400
+    return jsonify(reply)
 
 @app.get("/api/debug")
 def api_debug():
