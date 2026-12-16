@@ -9,21 +9,23 @@
 - g++ -O2 -std=c++17 autocomplete/autocomplete.cpp -o "New UI/autocomplete" 
 
 ## Build Indexes
-mkdir output 
-cd output 
-../build_forward  /path/to/Posts.xml 
-../build_inverted 
-../build_barrels 
-../build_semantic /path/to/glove.6B.100d.txt 
-cd .. 
+```bash
+mkdir output
+cd output
+../build_forward /path/to/Posts.xml
+../build_inverted
+../build_barrels
+../build_semantic /path/to/glove.6B.100d.txt
+cd ..
+```
 
 ## Run The Website
-pip install -r "New UI/requirements.txt" 
-cd "New UI" 
-python app.py 
+- pip install -r "New UI/requirements.txt" 
+- cd "New UI" 
+- python app.py 
 
 ## Code Pipeline
-! [Graphical Representation](images/pipeline%20graph.png)
+![Graphical Representation](images/pipeline%20graph.png)
 CineSearch is a database-free search engine for Movies & TV Stack Exchange that returns matching questions, answers, and links to original posts using plain text files. Its architecture splits work into a one-time sequential offline pipeline (build_forward_index, build_inverted_index, build_barrels, and build_semantic) that builds index and semantic files, and an online stage where a Python (Flask) web server handles browser requests over HTTP and communicates via pipes with two C++ processes (search_bridge and autocomplete) that load disk data at startup for fast responses.
 
 ## Search Bridge Function Within The System
