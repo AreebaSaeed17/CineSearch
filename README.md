@@ -1,5 +1,8 @@
 # CineSearch
 
+## Deployed Project
+- https://cinesearch-4enl.onrender.com/
+  
 ## G++ Compile Codes
 - g++ -O2 -std=c++17 indexing-phase1/build_forward_index.cpp -o build_forward
 - g++ -O2 -std=c++17 indexing-phase1/build_inverted_index.cpp -o build_inverted 
